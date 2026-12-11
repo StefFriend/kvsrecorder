@@ -1,11 +1,13 @@
 name: Release
 
 # Push a tag like v1.1.0 to build Windows and macOS packages and publish a
-# GitHub Release. "Run workflow" (manual) builds the packages without
-# publishing: download them from the run's Artifacts section.
+# GitHub Release. Pushing to a release-* branch, or "Run workflow" (manual),
+# builds the packages without publishing: download them from the run's
+# Artifacts section.
 on:
   push:
     tags: ["v*"]
+    branches: ["release-*"]
   workflow_dispatch:
 
 permissions:

@@ -126,8 +126,9 @@ Builds run on GitHub Actions (`.github/workflows/release.yml`):
 3. The workflow runs the tests, builds Windows and macOS (arm64 + Intel)
    packages, self-tests each packaged app and publishes a GitHub Release.
 
-To build without publishing, open *Actions > Release > Run workflow*: the
-packages are attached to the run as artifacts.
+To build without publishing, push to a `release-*` branch or open
+*Actions > Release > Run workflow*: the packages are attached to the run as
+artifacts.
 
 Local build: `pip install -r requirements-dev.txt` then
 `pyinstaller packaging/kvsrecorder.spec --noconfirm --clean`.
