@@ -29,6 +29,24 @@ FLAC24_BANNER = """Input #0, flac, from 'rec.flac':
 """
 
 
+FFMPEG9_MP3_BANNER = """Input #0, mp3, from 't.mp3':
+  Metadata:
+    encoder         : Lavf63.1.102
+  Duration: 00:00:01.00, start: 0.023021, bitrate: 135 kb/s
+  Stream #0:0: Audio: mp3 (mp3float), 48000 Hz, mono, fltp, 128 kb/s, start 0.023021
+"""
+
+
+def test_parse_ffmpeg9_extra_fields():
+    info = parse_media_info(FFMPEG9_MP3_BANNER)
+    assert info.codec == "mp3"
+    assert info.sample_rate == 48000
+    assert info.channels == 1
+    assert info.sample_format == "fltp"
+    assert info.bitrate == "128 kb/s"
+    assert info.bit_depth == "n/a (lossy)"
+
+
 def test_parse_wav():
     info = parse_media_info(WAV_BANNER)
     assert info.container == "wav"

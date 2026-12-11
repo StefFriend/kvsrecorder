@@ -160,11 +160,7 @@ _INPUT_RE = re.compile(r"^Input #0, ([^,]+(?:,[^,]+)*?), from ", re.MULTILINE)
 _DURATION_RE = re.compile(
     r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)(?:, start: [-\d.]+)?, bitrate: (\d+|N/A)"
 )
-_STREAM_RE = re.compile(
-    r"Stream #0:\d+(?:\[[^\]]*\])?(?:\([^)]*\))?: Audio: (?P<codec>.+?), (?P<sr>\d+) Hz, "
-    r"(?P<layout>[^,]+), (?P<fmt>[^,]+?)(?:, (?P<br>\d+) kb/s)?(?: \(default\))?$",
-    re.MULTILINE,
-)
+_STREAM_RE = re.compile(r"^\s*(Stream #0:\d+\S*: Audio: (.+))$", re.MULTILINE)
 
 
 @dataclass
@@ -197,20 +193,28 @@ def parse_media_info(stderr_text: str) -> MediaInfo:
             info.bitrate = f"{br} kb/s"
     m = _STREAM_RE.search(stderr_text)
     if m:
-        info.stream_line = m.group(0).strip()
-        codec_full = m.group("codec").strip()
-        info.codec = codec_full.split(" ")[0]
-        info.codec_detail = codec_full
-        info.sample_rate = int(m.group("sr"))
-        layout = m.group("layout").strip()
-        info.channel_layout = layout
-        info.channels = {"mono": 1, "stereo": 2}.get(layout, 0)
-        if not info.channels:
-            ch = re.match(r"(\d+) channels", layout)
-            info.channels = int(ch.group(1)) if ch else 0
-        info.sample_format = m.group("fmt").strip()
-        if m.group("br"):
-            info.bitrate = f"{m.group('br')} kb/s"
+        # Token based: newer FFmpeg versions append fields (e.g. ", start 0.02").
+        info.stream_line = m.group(1).strip()
+        tokens = [t.strip() for t in m.group(2).split(", ")]
+        info.codec_detail = tokens[0]
+        info.codec = tokens[0].split(" ")[0]
+        hz = next((i for i, t in enumerate(tokens) if re.fullmatch(r"\d+ Hz", t)), None)
+        if hz is not None:
+            info.sample_rate = int(tokens[hz].split()[0])
+            rest = tokens[hz + 1:]
+            if rest:
+                info.channel_layout = rest[0]
+                info.channels = {"mono": 1, "stereo": 2}.get(rest[0], 0)
+                if not info.channels:
+                    ch = re.match(r"(\d+) channels", rest[0])
+                    info.channels = int(ch.group(1)) if ch else 0
+            if len(rest) > 1:
+                info.sample_format = rest[1]
+            for t in rest[2:]:
+                br = re.match(r"(\d+) kb/s", t)
+                if br:
+                    info.bitrate = f"{br.group(1)} kb/s"
+                    break
         info.bit_depth = _bit_depth(info.codec, info.sample_format)
     for tag, value in re.findall(r"^\s{4,}(\w+)\s*: (.*)$", stderr_text, re.MULTILINE):
         if tag.lower() not in ("duration", "stream"):
