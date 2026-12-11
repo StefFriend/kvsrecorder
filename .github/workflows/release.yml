@@ -1,21 +1,41 @@
 name: Release
 
-# Push a tag like v1.1.0 to build Windows and macOS packages and publish a
-# GitHub Release. Pushing to a release-* branch, or "Run workflow" (manual),
-# builds the packages without publishing: download them from the run's
-# Artifacts section.
+# Ways to publish a release (Windows + macOS packages):
+#   * from the web: Actions > Release > Run workflow, tick "Publish";
+#     the tag v<version> is taken from kvsrecorder/__init__.py and created
+#   * from the web: Releases > Draft a new release, new tag v<version>, Publish;
+#     the packages are attached to that release when the build finishes
+#   * from a terminal: git tag v<version> && git push origin v<version>
+# Pushing to a release-* branch, or Run workflow without "Publish", only
+# builds the packages (download them from the run's Artifacts section).
 on:
   push:
     tags: ["v*"]
     branches: ["release-*"]
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub Release (tag v<version> from kvsrecorder/__init__.py)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
+# Creating a release from the web fires both "release" and tag "push":
+# keep only the latest run for the same ref.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,14 +48,23 @@ jobs:
           pip install --only-binary=imageio-ffmpeg -r requirements-dev.txt
       - run: python -m pytest -q
 
-      - name: Tag must match kvsrecorder.__version__
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Version, tag and publish decision
+        id: version
         shell: bash
+        env:
+          PUBLISH_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
         run: |
           VERSION=$(python -c "import kvsrecorder; print(kvsrecorder.__version__)")
-          if [ "v$VERSION" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::Tag ${GITHUB_REF_NAME} does not match version $VERSION in kvsrecorder/__init__.py"
-            exit 1
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            if [ "v$VERSION" != "$GITHUB_REF_NAME" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $VERSION in kvsrecorder/__init__.py"
+              exit 1
+            fi
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+            echo "publish=${PUBLISH_INPUT:-false}" >> "$GITHUB_OUTPUT"
           fi
 
   build:
@@ -116,8 +145,8 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [tests, build]
+    if: needs.tests.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -129,11 +158,17 @@ jobs:
         working-directory: out
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
-      - name: Create GitHub Release
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.tests.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" out/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "KVSrecorder $GITHUB_REF_NAME" \
-            --generate-notes
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" out/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "KVSrecorder $TAG" \
+              --generate-notes
+          fi

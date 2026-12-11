@@ -117,18 +117,19 @@ tests/             pytest suite
 
 Builds run on GitHub Actions (`.github/workflows/release.yml`):
 
-1. Update `__version__` in `kvsrecorder/__init__.py` and `CHANGELOG.md`.
-2. Commit, then tag and push:
-   ```bash
-   git tag v1.1.0
-   git push origin v1.1.0
-   ```
+1. Update `__version__` in `kvsrecorder/__init__.py` and `CHANGELOG.md`, then commit.
+2. Publish, in one of these ways:
+   - **Web:** *Actions > Release > Run workflow*, tick **Publish**, *Run workflow*.
+     The tag `v<version>` is created automatically.
+   - **Web:** *Releases > Draft a new release*, create tag `v<version>`, *Publish*.
+     The packages are attached when the build finishes (about 15 minutes).
+   - **Terminal:** `git tag v1.1.0 && git push origin v1.1.0`
 3. The workflow runs the tests, builds Windows and macOS (arm64 + Intel)
-   packages, self-tests each packaged app and publishes a GitHub Release.
+   packages, self-tests each packaged app and publishes them with
+   `SHA256SUMS.txt`.
 
-To build without publishing, push to a `release-*` branch or open
-*Actions > Release > Run workflow*: the packages are attached to the run as
-artifacts.
+To build without publishing, push to a `release-*` branch or run the workflow
+without ticking *Publish*: the packages are attached to the run as artifacts.
 
 Local build: `pip install -r requirements-dev.txt` then
 `pyinstaller packaging/kvsrecorder.spec --noconfirm --clean`.
