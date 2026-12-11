@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# PyInstaller
+build/
+dist/
+out/
+dmg/
+
+# Runtime output when running from source
+recordings/
+temp/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
