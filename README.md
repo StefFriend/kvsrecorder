@@ -134,7 +134,14 @@ without ticking *Publish*: the packages are attached to the run as artifacts.
 Local build: `pip install -r requirements-dev.txt` then
 `pyinstaller packaging/kvsrecorder.spec --noconfirm --clean`.
 
+## Author
+
+**Stefano Antonio Amico** - DIEEI, University of Catania  
+GitHub: [@StefFriend](https://github.com/StefFriend)
+
 ## License
+
+Copyright (C) 2025-2026 Stefano Antonio Amico
 
 GNU General Public License v3.0 - see [LICENSE](LICENSE).
 The packages include FFmpeg (GPL build) from
