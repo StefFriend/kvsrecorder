@@ -143,16 +143,54 @@ jobs:
           name: KVSrecorder-${{ matrix.label }}
           path: out/*
           if-no-files-found: error
+          retention-days: 1
+
+  sign-windows:
+    name: Sign Windows package
+    needs: [tests, build]
+    if: needs.tests.outputs.publish == 'true'
+    # Self-hosted runner on the author's PC, with SimplySign Desktop logged in
+    runs-on: [self-hosted, Windows, codesign]
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: KVSrecorder-windows-x64
+          path: ${{ runner.temp }}/unsigned
+
+      - name: Sign KVSrecorder.exe
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP\unsigned\*.zip" | Select-Object -First 1
+          & .\packaging\sign-windows.ps1 -Zip $zip.FullName -OutDir "$env:RUNNER_TEMP\signed" `
+            -Files "KVSrecorder\KVSrecorder.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KVSrecorder-windows-x64-signed
+          path: ${{ runner.temp }}/signed/*
+          if-no-files-found: error
+          retention-days: 1
 
   publish:
-    needs: [tests, build]
+    needs: [tests, build, sign-windows]
     if: needs.tests.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
+      # macOS packages from the build job, Windows package signed on the codesign runner
       - uses: actions/download-artifact@v4
         with:
+          pattern: KVSrecorder-macos-*
           path: out
           merge-multiple: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: KVSrecorder-windows-x64-signed
+          path: out
 
       - name: Checksums
         working-directory: out
