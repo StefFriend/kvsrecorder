@@ -51,9 +51,36 @@ foreach ($f in $Files) {
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $dest = Join-Path (Resolve-Path $OutDir).Path (Split-Path $Zip -Leaf)
-$top = Get-ChildItem -LiteralPath $work | Select-Object -ExpandProperty Name
-& tar.exe -a -c -f $dest -C $work @top
-if ($LASTEXITCODE -ne 0) { throw "Could not create the signed zip" }
+if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+# Write the zip entry by entry with "/" separators: ZipFile.CreateFromDirectory in
+# Windows PowerShell 5.1 (.NET Framework) stores "\" in entry names, which is not
+# valid ZIP and breaks extraction outside Windows.
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$root = (Resolve-Path -LiteralPath $work).Path.TrimEnd('\') + '\'
+$stream = [System.IO.File]::Open($dest, [System.IO.FileMode]::CreateNew)
+$archive = New-Object System.IO.Compression.ZipArchive($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+    Get-ChildItem -LiteralPath $work -Recurse -File | ForEach-Object {
+        $entryName = $_.FullName.Substring($root.Length) -replace '\\', '/'
+        [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+            $archive, $_.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal)
+    }
+} finally {
+    $archive.Dispose()
+    $stream.Dispose()
+}
+
+# Check the new zip: "/" separators only, and the signed executables are inside
+$zipCheck = [System.IO.Compression.ZipFile]::OpenRead($dest)
+try {
+    $names = @($zipCheck.Entries | ForEach-Object { $_.FullName })
+    if ($names | Where-Object { $_.Contains('\') }) { throw "Signed zip has '\' in entry names" }
+    foreach ($f in $Files) {
+        if (($f -replace '\\', '/') -notin $names) { throw "Signed zip is missing $f" }
+    }
+    Write-Host ("Signed zip: {0} files" -f $names.Count)
+} finally { $zipCheck.Dispose() }
 
 Remove-Item -Recurse -Force -LiteralPath $work
 Write-Host "Signed package: $dest"
